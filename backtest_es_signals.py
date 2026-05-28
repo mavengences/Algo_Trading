@@ -7,20 +7,25 @@ import sys
 
 def calculate_rsi(series, period=14):
     delta = series.diff()
-
     gain = delta.clip(lower=0)
     loss = -delta.clip(upper=0)
-
     avg_gain = gain.ewm(alpha=1 / period, min_periods=period, adjust=False).mean()
     avg_loss = loss.ewm(alpha=1 / period, min_periods=period, adjust=False).mean()
-
     rs = avg_gain / avg_loss
-    rsi = 100 - (100 / (1 + rs))
-
-    return rsi
+    return 100 - (100 / (1 + rs))
 
 
-def add_indicators(df, bb_window=20, bb_std=2, rsi_period=14):
+def calculate_atr(df, period=14):
+    prev_close = df["close"].shift(1)
+    tr = pd.concat([
+        df["high"] - df["low"],
+        (df["high"] - prev_close).abs(),
+        (df["low"] - prev_close).abs(),
+    ], axis=1).max(axis=1)
+    return tr.ewm(alpha=1 / period, min_periods=period, adjust=False).mean()
+
+
+def add_indicators(df, bb_window=20, bb_std=2, rsi_period=14, atr_period=14):
     df = df.copy()
 
     df["date"] = pd.to_datetime(df["date"])
@@ -36,82 +41,40 @@ def add_indicators(df, bb_window=20, bb_std=2, rsi_period=14):
     # RSI
     df["rsi"] = calculate_rsi(df["close"], period=rsi_period)
 
-    # VWAP
-    # Uses cumulative session-style VWAP reset by calendar date.
+    # VWAP — reset by calendar date
     df["session_date"] = df["date"].dt.date
-
     typical_price = (df["high"] + df["low"] + df["close"]) / 3
     df["tpv"] = typical_price * df["volume"]
-
     df["cum_tpv"] = df.groupby("session_date")["tpv"].cumsum()
     df["cum_volume"] = df.groupby("session_date")["volume"].cumsum()
-
     df["vwap"] = df["cum_tpv"] / df["cum_volume"]
+
+    # ATR for dynamic stop/target sizing
+    df["atr"] = calculate_atr(df, period=atr_period)
 
     return df
 
 
-def generate_signals(
-    df,
-    rsi_buy=35,
-    rsi_sell=65,
-    use_vwap_filter=True
-):
+def generate_signals(df, rsi_buy=35, rsi_sell=65, use_vwap_filter=True):
     """
-    Basic mean-reversion algorithm:
+    Mean-reversion entries at price extremes.
 
-    Buy signal:
-      - close is below lower Bollinger Band
-      - RSI is oversold
-      - optionally close is below VWAP
+    Buy:   close < BB lower  AND  RSI oversold  AND (optional) close < VWAP
+    Short: close > BB upper  AND  RSI overbought AND (optional) close > VWAP
 
-    Sell/short signal:
-      - close is above upper Bollinger Band
-      - RSI is overbought
-      - optionally close is above VWAP
-
-    Exit long:
-      - close crosses back above BB midline or RSI > 50
-
-    Exit short:
-      - close crosses back below BB midline or RSI < 50
+    Exits are managed in backtest_strategy() using ATR-based targets and stops.
     """
-
     df = df.copy()
 
-    df["buy_signal"] = 0
-    df["sell_signal"] = 0
-    df["exit_long_signal"] = 0
-    df["exit_short_signal"] = 0
-
-    buy_condition = (
-        (df["close"] < df["bb_lower"]) &
-        (df["rsi"] <= rsi_buy)
-    )
-
-    sell_condition = (
-        (df["close"] > df["bb_upper"]) &
-        (df["rsi"] >= rsi_sell)
-    )
+    buy_cond = (df["close"] < df["bb_lower"]) & (df["rsi"] <= rsi_buy)
+    sell_cond = (df["close"] > df["bb_upper"]) & (df["rsi"] >= rsi_sell)
 
     if use_vwap_filter:
-        buy_condition = buy_condition & (df["close"] < df["vwap"])
-        sell_condition = sell_condition & (df["close"] > df["vwap"])
+        buy_cond = buy_cond & (df["close"] < df["vwap"])
+        sell_cond = sell_cond & (df["close"] > df["vwap"])
 
-    exit_long_condition = (
-        (df["close"] >= df["bb_mid"]) |
-        (df["rsi"] >= 50)
-    )
-
-    exit_short_condition = (
-        (df["close"] <= df["bb_mid"]) |
-        (df["rsi"] <= 50)
-    )
-
-    df.loc[buy_condition, "buy_signal"] = 1
-    df.loc[sell_condition, "sell_signal"] = 1
-    df.loc[exit_long_condition, "exit_long_signal"] = 1
-    df.loc[exit_short_condition, "exit_short_signal"] = 1
+    df["buy_signal"] = buy_cond.astype(int)
+    df["sell_signal"] = sell_cond.astype(int)
 
     return df
 
@@ -122,25 +85,27 @@ def backtest_strategy(
     contracts=1,
     point_value=50,
     commission_per_side=2.50,
-    allow_short=True
+    allow_short=True,
+    atr_stop=2.0,
+    atr_target=1.5,
 ):
     """
-    ES futures:
-      1 point = $50 per contract.
+    ES futures: 1 point = $50 per contract.
 
-    Position:
-      1 = long
-     -1 = short
-      0 = flat
+    Mean-reversion exits using fixed ATR-based targets and stops:
+      - Take profit when price moves atr_target * ATR in our favor
+      - Cut loss when price moves atr_stop * ATR against us
+      - Also exit immediately on opposite signal (trend reversal)
 
-    Signals execute on the current bar close.
+    This locks in mean-reversion gains quickly instead of riding through
+    full cycles, keeping the win rate high and losses small.
     """
-
     df = df.copy()
 
     position = 0
     entry_price = None
-    entry_time = None
+    target_price = None
+    stop_price = None
 
     cash = initial_capital
     realized_pnl = 0
@@ -154,17 +119,20 @@ def backtest_strategy(
 
     for i, row in df.iterrows():
         close_price = row["close"]
+        atr_val = row["atr"]
 
         action = ""
         trade_pnl = 0
 
         buy_signal = row["buy_signal"] == 1
         sell_signal = row["sell_signal"] == 1
-        exit_long_signal = row["exit_long_signal"] == 1
-        exit_short_signal = row["exit_short_signal"] == 1
 
-        # Skip rows where indicators are not ready
-        if pd.isna(row["bb_mid"]) or pd.isna(row["rsi"]) or pd.isna(row["vwap"]):
+        indicators_ready = not (
+            pd.isna(row["bb_mid"]) or pd.isna(row["rsi"])
+            or pd.isna(row["vwap"]) or pd.isna(atr_val)
+        )
+
+        if not indicators_ready:
             positions.append(position)
             trade_actions.append(action)
             trade_pnls.append(0)
@@ -173,73 +141,89 @@ def backtest_strategy(
             equity_values.append(cash)
             continue
 
-        # Existing long
+        def close_position(reason):
+            nonlocal position, entry_price, target_price, stop_price, cash, realized_pnl
+            if position == 1:
+                pnl = (close_price - entry_price) * point_value * contracts - commission_per_side * contracts
+            else:
+                pnl = (entry_price - close_price) * point_value * contracts - commission_per_side * contracts
+            realized_pnl += pnl
+            cash += pnl
+            position = 0
+            entry_price = None
+            target_price = None
+            stop_price = None
+            return pnl, reason
+
+        def open_long():
+            nonlocal position, entry_price, target_price, stop_price, cash, realized_pnl
+            position = 1
+            entry_price = close_price
+            target_price = close_price + atr_target * atr_val
+            stop_price = close_price - atr_stop * atr_val
+            cash -= commission_per_side * contracts
+            realized_pnl -= commission_per_side * contracts
+
+        def open_short():
+            nonlocal position, entry_price, target_price, stop_price, cash, realized_pnl
+            position = -1
+            entry_price = close_price
+            target_price = close_price - atr_target * atr_val
+            stop_price = close_price + atr_stop * atr_val
+            cash -= commission_per_side * contracts
+            realized_pnl -= commission_per_side * contracts
+
+        # Manage open long
         if position == 1:
-            unrealized_pnl = (close_price - entry_price) * point_value * contracts
+            hit_target = close_price >= target_price
+            hit_stop = close_price <= stop_price
 
-            if exit_long_signal or sell_signal:
-                trade_pnl = unrealized_pnl - commission_per_side * contracts
-                realized_pnl += trade_pnl
-                cash += trade_pnl
-                action = "EXIT_LONG"
-
-                position = 0
-                entry_price = None
-                entry_time = None
-
-                # Optional same-bar flip to short
+            if hit_stop:
+                trade_pnl, action = close_position("EXIT_LONG_STOP")
                 if allow_short and sell_signal:
-                    position = -1
-                    entry_price = close_price
-                    entry_time = row["date"]
-                    cash -= commission_per_side * contracts
-                    realized_pnl -= commission_per_side * contracts
+                    open_short()
+                    action = "EXIT_LONG_STOP_AND_SELL_SHORT"
+            elif hit_target:
+                trade_pnl, action = close_position("EXIT_LONG_TARGET")
+                if allow_short and sell_signal:
+                    open_short()
+                    action = "EXIT_LONG_TARGET_AND_SELL_SHORT"
+            elif sell_signal:
+                trade_pnl, action = close_position("EXIT_LONG")
+                if allow_short:
+                    open_short()
                     action = "EXIT_LONG_AND_SELL_SHORT"
 
-        # Existing short
+        # Manage open short
         elif position == -1:
-            unrealized_pnl = (entry_price - close_price) * point_value * contracts
+            hit_target = close_price <= target_price
+            hit_stop = close_price >= stop_price
 
-            if exit_short_signal or buy_signal:
-                trade_pnl = unrealized_pnl - commission_per_side * contracts
-                realized_pnl += trade_pnl
-                cash += trade_pnl
-                action = "EXIT_SHORT"
-
-                position = 0
-                entry_price = None
-                entry_time = None
-
-                # Optional same-bar flip to long
+            if hit_stop:
+                trade_pnl, action = close_position("EXIT_SHORT_STOP")
                 if buy_signal:
-                    position = 1
-                    entry_price = close_price
-                    entry_time = row["date"]
-                    cash -= commission_per_side * contracts
-                    realized_pnl -= commission_per_side * contracts
-                    action = "EXIT_SHORT_AND_BUY_LONG"
+                    open_long()
+                    action = "EXIT_SHORT_STOP_AND_BUY_LONG"
+            elif hit_target:
+                trade_pnl, action = close_position("EXIT_SHORT_TARGET")
+                if buy_signal:
+                    open_long()
+                    action = "EXIT_SHORT_TARGET_AND_BUY_LONG"
+            elif buy_signal:
+                trade_pnl, action = close_position("EXIT_SHORT")
+                open_long()
+                action = "EXIT_SHORT_AND_BUY_LONG"
 
-        # Flat
+        # Flat — look for entry
         else:
-            unrealized_pnl = 0
-
             if buy_signal:
-                position = 1
-                entry_price = close_price
-                entry_time = row["date"]
-                cash -= commission_per_side * contracts
-                realized_pnl -= commission_per_side * contracts
+                open_long()
                 action = "BUY_LONG"
-
             elif allow_short and sell_signal:
-                position = -1
-                entry_price = close_price
-                entry_time = row["date"]
-                cash -= commission_per_side * contracts
-                realized_pnl -= commission_per_side * contracts
+                open_short()
                 action = "SELL_SHORT"
 
-        # Mark-to-market after possible action
+        # Mark-to-market
         if position == 1 and entry_price is not None:
             unrealized_pnl = (close_price - entry_price) * point_value * contracts
         elif position == -1 and entry_price is not None:
@@ -310,81 +294,27 @@ def summarize_results(df):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Calculate Bollinger Bands, RSI, VWAP, trading signals, and backtest P&L for ES futures CSV."
+        description="Mean-reversion backtest with ATR targets/stops for ES futures."
     )
 
-    parser.add_argument(
-        "--input",
-        default="ES_202609_5min_last_14_days.csv",
-        help="Input CSV file. Default: ES_202609_5min_last_14_days.csv"
-    )
-
-    parser.add_argument(
-        "--output",
-        default="ES_202609_5min_backtest_output.csv",
-        help="Output CSV file. Default: ES_202609_5min_backtest_output.csv"
-    )
-
-    parser.add_argument(
-        "--initial-capital",
-        type=float,
-        default=100000,
-        help="Initial capital. Default: 100000"
-    )
-
-    parser.add_argument(
-        "--contracts",
-        type=int,
-        default=1,
-        help="Number of ES contracts per trade. Default: 1"
-    )
-
-    parser.add_argument(
-        "--bb-window",
-        type=int,
-        default=20,
-        help="Bollinger Band window. Default: 20"
-    )
-
-    parser.add_argument(
-        "--bb-std",
-        type=float,
-        default=2.0,
-        help="Bollinger Band standard deviation multiplier. Default: 2.0"
-    )
-
-    parser.add_argument(
-        "--rsi-period",
-        type=int,
-        default=14,
-        help="RSI period. Default: 14"
-    )
-
-    parser.add_argument(
-        "--rsi-buy",
-        type=float,
-        default=35,
-        help="RSI threshold for buy signal. Default: 35"
-    )
-
-    parser.add_argument(
-        "--rsi-sell",
-        type=float,
-        default=65,
-        help="RSI threshold for sell/short signal. Default: 65"
-    )
-
-    parser.add_argument(
-        "--no-short",
-        action="store_true",
-        help="Disable short trades."
-    )
-
-    parser.add_argument(
-        "--no-vwap-filter",
-        action="store_true",
-        help="Disable VWAP filter for entries."
-    )
+    parser.add_argument("--input", default="ES_202609_5min_last_14_days.csv")
+    parser.add_argument("--output", default="ES_202609_5min_backtest_output.csv")
+    parser.add_argument("--initial-capital", type=float, default=100000)
+    parser.add_argument("--contracts", type=int, default=1)
+    parser.add_argument("--bb-window", type=int, default=20)
+    parser.add_argument("--bb-std", type=float, default=2.0)
+    parser.add_argument("--rsi-period", type=int, default=14)
+    parser.add_argument("--rsi-buy", type=float, default=35,
+                        help="RSI threshold for buy signal. Default: 35")
+    parser.add_argument("--rsi-sell", type=float, default=65,
+                        help="RSI threshold for sell/short signal. Default: 65")
+    parser.add_argument("--atr-period", type=int, default=14)
+    parser.add_argument("--atr-stop", type=float, default=2.0,
+                        help="ATR multiplier for stop loss. Default: 2.0")
+    parser.add_argument("--atr-target", type=float, default=1.5,
+                        help="ATR multiplier for profit target. Default: 1.5")
+    parser.add_argument("--no-short", action="store_true")
+    parser.add_argument("--no-vwap-filter", action="store_true")
 
     args = parser.parse_args()
 
@@ -396,71 +326,43 @@ def main():
 
     required_cols = ["date", "open", "high", "low", "close", "volume"]
     missing_cols = [col for col in required_cols if col not in df.columns]
-
     if missing_cols:
-        print(f"ERROR: Missing columns in input CSV: {missing_cols}", file=sys.stderr)
-        print(f"Available columns: {list(df.columns)}", file=sys.stderr)
+        print(f"ERROR: Missing columns: {missing_cols}", file=sys.stderr)
         sys.exit(1)
 
-    numeric_cols = ["open", "high", "low", "close", "volume"]
-    for col in numeric_cols:
+    for col in ["open", "high", "low", "close", "volume"]:
         df[col] = pd.to_numeric(df[col], errors="coerce")
-
     df = df.dropna(subset=["date", "open", "high", "low", "close", "volume"])
 
-    df = add_indicators(
-        df,
-        bb_window=args.bb_window,
-        bb_std=args.bb_std,
-        rsi_period=args.rsi_period
-    )
+    df = add_indicators(df,
+                        bb_window=args.bb_window,
+                        bb_std=args.bb_std,
+                        rsi_period=args.rsi_period,
+                        atr_period=args.atr_period)
 
-    df = generate_signals(
-        df,
-        rsi_buy=args.rsi_buy,
-        rsi_sell=args.rsi_sell,
-        use_vwap_filter=not args.no_vwap_filter
-    )
+    df = generate_signals(df,
+                          rsi_buy=args.rsi_buy,
+                          rsi_sell=args.rsi_sell,
+                          use_vwap_filter=not args.no_vwap_filter)
 
-    df = backtest_strategy(
-        df,
-        initial_capital=args.initial_capital,
-        contracts=args.contracts,
-        point_value=50,
-        commission_per_side=2.50,
-        allow_short=not args.no_short
-    )
+    df = backtest_strategy(df,
+                           initial_capital=args.initial_capital,
+                           contracts=args.contracts,
+                           point_value=50,
+                           commission_per_side=2.50,
+                           allow_short=not args.no_short,
+                           atr_stop=args.atr_stop,
+                           atr_target=args.atr_target)
 
-    # Similar style to your older output, with signal columns included.
     output_cols = [
-        "date",
-        "open",
-        "high",
-        "low",
-        "close",
-        "volume",
-        "bb_mid",
-        "bb_upper",
-        "bb_lower",
-        "bb_width",
-        "rsi",
-        "vwap",
-        "buy_signal",
-        "sell_signal",
-        "exit_long_signal",
-        "exit_short_signal",
-        "position",
-        "trade_action",
-        "trade_pnl",
-        "unrealized_pnl",
-        "realized_pnl",
-        "net_portfolio",
-        "capital",
-        "buy_hold_capital",
-        "buy_hold_pnl",
-        "strategy_return"
+        "date", "open", "high", "low", "close", "volume",
+        "atr", "bb_mid", "bb_upper", "bb_lower", "bb_width",
+        "rsi", "vwap",
+        "buy_signal", "sell_signal",
+        "position", "trade_action", "trade_pnl",
+        "unrealized_pnl", "realized_pnl", "net_portfolio",
+        "capital", "buy_hold_capital", "buy_hold_pnl", "strategy_return",
     ]
-
     output_cols = [col for col in output_cols if col in df.columns]
     df[output_cols].to_csv(args.output, index=False)
 
