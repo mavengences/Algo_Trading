@@ -1,0 +1,41 @@
+mode,timeframe,strategy,pnl,buy_hold,beats_bh,trades,win_pct,max_drawdown
+with_stop,30-Day,Baseline (no filter),13328,17800,False,129,48.1,-3730
+with_stop,30-Day,ADX Regime Gate,11392,17800,False,121,47.1,-4035
+with_stop,30-Day,S1 Dual-mode,10735,17800,False,125,46.4,-4558
+with_stop,30-Day,S2 Trend-aligned MR,5448,17800,False,13,69.2,-1930
+with_stop,30-Day,S3 MR + Overlay,14810,17800,False,121,47.1,-4035
+with_stop,3-Month,Baseline (no filter),15318,37238,False,446,44.4,-16808
+with_stop,3-Month,ADX Regime Gate,17430,37238,False,416,44.7,-13895
+with_stop,3-Month,S1 Dual-mode,18995,37238,False,448,44.6,-15325
+with_stop,3-Month,S2 Trend-aligned MR,185,37238,False,58,43.1,-8418
+with_stop,3-Month,S3 MR + Overlay,22942,37238,False,416,44.7,-13895
+with_stop,6-Month,Baseline (no filter),10200,32900,False,817,43.5,-22232
+with_stop,6-Month,ADX Regime Gate,8185,32900,False,770,43.2,-25552
+with_stop,6-Month,S1 Dual-mode,8175,32900,False,827,43.0,-23702
+with_stop,6-Month,S2 Trend-aligned MR,7075,32900,False,110,44.5,-7750
+with_stop,6-Month,S3 MR + Overlay,9126,32900,False,770,43.2,-25552
+with_stop,1-Year,Baseline (no filter),9540,74675,False,1749,44.0,-33345
+with_stop,1-Year,ADX Regime Gate,6482,74675,False,1653,43.7,-39252
+with_stop,1-Year,S1 Dual-mode,715,74675,False,1769,43.4,-42520
+with_stop,1-Year,S2 Trend-aligned MR,-695,74675,False,224,40.6,-11665
+with_stop,1-Year,S3 MR + Overlay,8271,74675,False,1653,43.7,-39252
+no_stop,30-Day,Baseline (no filter),17730,17800,False,71,74.6,-6048
+no_stop,30-Day,ADX Regime Gate,15750,17800,False,67,76.1,-8612
+no_stop,30-Day,S1 Dual-mode,15912,17800,False,72,76.4,-8125
+no_stop,30-Day,S2 Trend-aligned MR,6210,17800,False,13,92.3,-3712
+no_stop,30-Day,S3 MR + Overlay,19168,17800,True,67,76.1,-8612
+no_stop,3-Month,Baseline (no filter),12540,37238,False,214,69.2,-28748
+no_stop,3-Month,ADX Regime Gate,18832,37238,False,208,71.2,-28748
+no_stop,3-Month,S1 Dual-mode,37035,37238,False,245,71.0,-17360
+no_stop,3-Month,S2 Trend-aligned MR,-10108,37238,False,49,79.6,-25258
+no_stop,3-Month,S3 MR + Overlay,24345,37238,False,208,71.2,-28748
+no_stop,6-Month,Baseline (no filter),16305,32900,False,401,68.6,-28748
+no_stop,6-Month,ADX Regime Gate,19100,32900,False,392,69.1,-28748
+no_stop,6-Month,S1 Dual-mode,29238,32900,False,447,68.5,-27440
+no_stop,6-Month,S2 Trend-aligned MR,4992,32900,False,99,80.8,-20882
+no_stop,6-Month,S3 MR + Overlay,20041,32900,False,392,69.1,-28748
+no_stop,1-Year,Baseline (no filter),6238,74675,False,852,69.7,-42002
+no_stop,1-Year,ADX Regime Gate,23915,74675,False,839,70.2,-29052
+no_stop,1-Year,S1 Dual-mode,5502,74675,False,949,69.7,-58480
+no_stop,1-Year,S2 Trend-aligned MR,462,74675,False,200,83.0,-28302
+no_stop,1-Year,S3 MR + Overlay,25704,74675,False,839,70.2,-29052

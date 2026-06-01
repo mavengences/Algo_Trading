@@ -1,0 +1,11 @@
+mode,candle,timeframe,strategy,pnl,buy_hold,beats_bh,trades,win_pct,max_drawdown
+with_stop,1min,30-Day,Baseline (no filter),19228,26375,False,862,45.6,-6742
+with_stop,1min,30-Day,ADX Regime Gate,17882,26375,False,831,45.6,-7705
+with_stop,1min,30-Day,S1 Dual-mode,12055,26375,False,884,44.5,-8338
+with_stop,1min,30-Day,S2 Trend-aligned MR,570,26375,False,26,42.3,-938
+with_stop,1min,30-Day,S3 MR + Overlay,17152,26375,False,831,45.6,-7705
+no_stop,1min,30-Day,Baseline (no filter),23720,26375,False,338,79.0,-9045
+no_stop,1min,30-Day,ADX Regime Gate,25592,26375,False,336,79.5,-7052
+no_stop,1min,30-Day,S1 Dual-mode,13422,26375,False,385,75.3,-11705
+no_stop,1min,30-Day,S2 Trend-aligned MR,5545,26375,False,26,88.5,-5775
+no_stop,1min,30-Day,S3 MR + Overlay,24862,26375,False,336,79.5,-7052

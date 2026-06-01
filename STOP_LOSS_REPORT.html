@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ES Strategy Report — Stop Loss vs No Stop</title>
+<style>
+  :root {
+    --bg:#0f1419; --panel:#1a2129; --ink:#e6edf3; --muted:#8b98a5;
+    --line:#2a333d; --pos:#3fb950; --neg:#f85149; --accent:#58a6ff; --gold:#d4a72c;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+    font:15px/1.6 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; }
+  .wrap { max-width:1040px; margin:0 auto; padding:40px 24px 80px; }
+  h1 { font-size:30px; margin:0 0 6px; letter-spacing:-.4px; }
+  h2 { font-size:21px; margin:42px 0 14px; padding-bottom:8px;
+    border-bottom:1px solid var(--line); }
+  h3 { font-size:16px; margin:0 0 8px; color:var(--accent); }
+  .sub { color:var(--muted); margin:0 0 4px; }
+  p { margin:10px 0; }
+  .note { background:var(--panel); border:1px solid var(--line); border-left:3px solid var(--accent);
+    border-radius:8px; padding:14px 18px; margin:18px 0; color:var(--ink); }
+  .note.warn { border-left-color:var(--gold); }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:16px 0; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  .card p { margin:0; color:var(--muted); font-size:14px; }
+  .card em { color:var(--ink); font-style:italic; }
+  .card strong { color:var(--ink); }
+  table.data { width:100%; border-collapse:collapse; margin:8px 0 4px; font-size:14px; }
+  table.data th, table.data td { padding:9px 12px; text-align:right; border-bottom:1px solid var(--line); }
+  table.data th:first-child, table.data td:first-child { text-align:left; }
+  table.data th { color:var(--muted); font-weight:600; font-size:12.5px; text-transform:uppercase; letter-spacing:.4px; }
+  tr.bh td { color:var(--gold); font-weight:700; border-bottom:2px solid var(--line); }
+  td.sname { color:var(--ink); font-weight:600; }
+  td.pos { color:var(--pos); }
+  td.neg { color:var(--neg); }
+  .win { background:rgba(63,185,80,.15); color:var(--pos); font-size:11px; font-weight:700;
+    padding:2px 7px; border-radius:20px; white-space:nowrap; }
+  .lose { color:var(--neg); font-size:13px; }
+  table.win { width:100%; border-collapse:collapse; font-size:13.5px; margin-top:8px; }
+  table.win th, table.win td { padding:8px 10px; border-bottom:1px solid var(--line); text-align:left; }
+  table.win th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.3px; }
+  ul { margin:10px 0; padding-left:22px; } li { margin:6px 0; }
+  .foot { color:var(--muted); font-size:12.5px; margin-top:50px; border-top:1px solid var(--line); padding-top:16px; }
+  code { background:#0b0f14; padding:1px 6px; border-radius:4px; font-size:13px; color:var(--accent); }
+  table.verify { width:100%; border-collapse:collapse; font-size:13.5px; margin:10px 0; }
+  table.verify th, table.verify td { padding:8px 12px; border-bottom:1px solid var(--line); text-align:left; }
+  table.verify th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.3px; }
+  table.verify td:last-child { text-align:right; }
+  .vok { background:rgba(63,185,80,.15); color:var(--pos); font-weight:700; font-size:11px; padding:2px 9px; border-radius:20px; }
+  .vbad { background:rgba(248,81,73,.15); color:var(--neg); font-weight:700; font-size:11px; padding:2px 9px; border-radius:20px; }
+  .small { color:var(--muted); font-size:12px; }
+</style></head><body><div class="wrap">
+
+<h1>ES Futures Mean-Reversion — Stop Loss vs No Stop Loss</h1>
+<p class="sub">E-mini S&amp;P 500 (ES) · 5-minute bars · backtest report</p>
+<p class="sub">Benchmark: Buy &amp; Hold (buy at the start of the window, hold to the end).</p>
+
+<div class="note">
+<strong>What this report answers:</strong> across four time windows (1 month, 3 months, 6 months, 1 year),
+how much money did each strategy make, with and without a stop loss, and did it beat simply
+buying and holding the index? Every number below comes from a bar-by-bar simulation on real
+market data; every simulated trade's profit was independently re-checked against
+<code>(exit − entry) × $50 − commission</code>.
+</div>
+
+<h2>The data (why it's trustworthy)</h2>
+<p>
+A single ES futures contract only trades actively for a few months, so a naive "1-year" pull
+returns mostly empty bars for the older months. To fix that we stitched together the
+<strong>front-month</strong> contract for each period — ESU5 → ESZ5 → ESH6 → ESM6 — and
+<strong>back-adjusted</strong> the price gaps at each contract roll into one continuous series.
+The result is dense, gap-free 5-minute data (~70,700 bars over the year). Prices land 100% on the
+real 0.25-tick grid, volume and trade-counts vary bar to bar, and weekend/maintenance gaps line up
+with the actual CME calendar — i.e. it's genuine exchange data, not interpolated.
+</p>
+
+
+<h2>Data &amp; indicator verification (5-minute data)</h2>
+<p>Bars come straight from Interactive Brokers; the indicators are computed in code, so they were
+re-checked independently against the raw closes. Run live on 70,718 bars.</p>
+<table class="verify">
+<tr><th>Check</th><th>Result</th><th>Status</th></tr>
+<tr><td>High &ge; Low on every bar</td><td>0 violations</td><td><span class='vok'>PASS</span></td></tr>
+<tr><td>High &ge; open/close, Low &le; open/close</td><td>0 violations</td><td><span class='vok'>PASS</span></td></tr>
+<tr><td>Prices on real 0.25 tick grid</td><td>100.0%</td><td><span class='vok'>PASS</span></td></tr>
+<tr><td>Duplicate timestamps / missing OHLC</td><td>0 dupes, 0 NaN</td><td><span class='vok'>PASS</span></td></tr>
+<tr><td><b>Bollinger Bands</b> (20 SMA &plusmn; 2 std) vs independent recompute</td><td>max error 0.00e+00</td><td><span class='vok'>PASS</span></td></tr>
+<tr><td><b>RSI</b> (Wilder, 14) vs independent recompute</td><td>max error 0.00e+00</td><td><span class='vok'>PASS</span></td></tr>
+<tr><td>RSI bounded 0&ndash;100</td><td>yes</td><td><span class='vok'>PASS</span></td></tr>
+<tr><td>RSI vs textbook Wilder / TradingView (after warm-up)</td><td>max diff 0.0000</td><td><span class='vok'>PASS</span></td></tr>
+</table>
+<div class="note">
+<strong>Hand-check, bar 2025-07-11 04:30:</strong> the prior 20 closes average to
+6452.100 (= our middle band 6452.100), giving bands of 6455.469 / 6448.731
+(= our 6455.469 / 6448.731). RSI computes to 41.087, matching textbook
+Wilder (41.087). Every value reproducible with a calculator.
+</div>
+<p class="small">Note: Bollinger Bands use the sample standard deviation (pandas default), ~2.6% wider than
+TradingView's population-std variant — a convention choice, not an error. Identical otherwise.</p>
+
+
+<h2>How the strategies work</h2>
+<p>All strategies share the same exit rules; they differ only in <em>when they're allowed to enter</em>.</p>
+<div class="note"><strong>Profit target:</strong> every trade aims for a move of 3.0× the current ATR (recent average bar range) in our favor. <strong>Stop loss (when on):</strong> we cut the trade if it moves 2.0× ATR against us. <strong>No stop:</strong> we hold until the target is hit or an opposite signal appears — no automatic loss cap.</div>
+<div class="grid"><div class='card'><h3>Baseline (no filter)</h3><p>The core mean-reversion idea, untouched. We buy when price stretches unusually far <em>below</em> its recent average (Bollinger Band lower edge + oversold RSI + below the day's VWAP) and short when it stretches unusually far <em>above</em>. The bet: price snaps back to its average. No regime filter — it trades every qualifying setup.</p></div><div class='card'><h3>ADX Regime Gate</h3><p>The baseline, but only allowed to trade when the market is <strong>ranging</strong> (choppy), not trending. We measure trend strength with ADX(50); if ADX is below 25 the market is directionless and mean-reversion works, so we trade. If ADX is 25+ the market is trending and snap-backs fail, so we sit out. The goal is to stop fighting strong trends.</p></div><div class='card'><h3>S1 Dual-mode</h3><p>A two-personality strategy. In ranging markets it runs the mean-reversion baseline. In <strong>trending</strong> markets (ADX 25+) it flips to <em>momentum</em>: it buys 20-bar breakouts in the trend's direction instead of fading them. Idea: make money in both regimes rather than just sitting out the trend.</p></div><div class='card'><h3>S2 Trend-aligned MR</h3><p>Mean-reversion that refuses to fight the bigger trend. It still buys dips and sells rips, but only takes <em>longs</em> when price is above its 200-period moving average and only <em>shorts</em> when below it. This filters out counter-trend trades, at the cost of far fewer signals.</p></div><div class='card'><h3>S3 MR + Overlay</h3><p>The ADX mean-reversion strategy running as normal (1 contract), <strong>plus</strong> a separate smaller position (half a contract) that simply stays long whenever price is above its 200-period average. The mean-reversion engine trades the chop; the overlay quietly captures the long-term uptrend the mean-reversion side keeps missing. Two income streams, one account.</p></div></div>
+
+<h2>Results — WITH stop loss</h2>
+<p>Each cell is the strategy's profit/loss over that window. Starting capital $100,000, 1 contract.</p>
+<table class='data'><tr><th>Strategy</th><th>30-Day</th><th>3-Month</th><th>6-Month</th><th>1-Year</th></tr><tr class='bh'><td>Buy &amp; Hold (benchmark)</td><td>$17,800</td><td>$37,238</td><td>$32,900</td><td>$74,675</td></tr><tr><td class='sname'>Baseline (no filter)</td><td class='pos'>$13,328</td><td class='pos'>$15,318</td><td class='pos'>$10,200</td><td class='pos'>$9,540</td></tr><tr><td class='sname'>ADX Regime Gate</td><td class='pos'>$11,392</td><td class='pos'>$17,430</td><td class='pos'>$8,185</td><td class='pos'>$6,482</td></tr><tr><td class='sname'>S1 Dual-mode</td><td class='pos'>$10,735</td><td class='pos'>$18,995</td><td class='pos'>$8,175</td><td class='pos'>$715</td></tr><tr><td class='sname'>S2 Trend-aligned MR</td><td class='pos'>$5,448</td><td class='pos'>$185</td><td class='pos'>$7,075</td><td class='neg'>-$695</td></tr><tr><td class='sname'>S3 MR + Overlay</td><td class='pos'>$14,810</td><td class='pos'>$22,942</td><td class='pos'>$9,126</td><td class='pos'>$8,271</td></tr></table>
+
+<h2>Results — NO stop loss</h2>
+<p>Same strategies, but trades are held until the profit target or an opposite signal — no automatic loss cap.</p>
+<table class='data'><tr><th>Strategy</th><th>30-Day</th><th>3-Month</th><th>6-Month</th><th>1-Year</th></tr><tr class='bh'><td>Buy &amp; Hold (benchmark)</td><td>$17,800</td><td>$37,238</td><td>$32,900</td><td>$74,675</td></tr><tr><td class='sname'>Baseline (no filter)</td><td class='pos'>$17,730</td><td class='pos'>$12,540</td><td class='pos'>$16,305</td><td class='pos'>$6,238</td></tr><tr><td class='sname'>ADX Regime Gate</td><td class='pos'>$15,750</td><td class='pos'>$18,832</td><td class='pos'>$19,100</td><td class='pos'>$23,915</td></tr><tr><td class='sname'>S1 Dual-mode</td><td class='pos'>$15,912</td><td class='pos'>$37,035</td><td class='pos'>$29,238</td><td class='pos'>$5,502</td></tr><tr><td class='sname'>S2 Trend-aligned MR</td><td class='pos'>$6,210</td><td class='neg'>-$10,108</td><td class='pos'>$4,992</td><td class='pos'>$462</td></tr><tr><td class='sname'>S3 MR + Overlay</td><td class='pos'>$19,168 <span class='win'>beats B&amp;H</span></td><td class='pos'>$24,345</td><td class='pos'>$20,041</td><td class='pos'>$25,704</td></tr></table>
+
+<h2>Winningest strategy per window</h2>
+<table class="win">
+<tr><th>Window</th><th>Mode</th><th>Best strategy</th><th>P&amp;L</th><th>Buy &amp; Hold</th>
+<th>Result</th><th>Trades</th><th>Win%</th><th>Max drawdown</th></tr>
+<tr><td>30-Day</td><td>With stop</td><td class='sname'>S3 MR + Overlay</td><td>$14,810</td><td>$17,800</td><td><span class='lose'>short by $2,990</span></td><td>121</td><td>47.1%</td><td class='neg'>-$4,035</td></tr><tr><td>30-Day</td><td>No stop</td><td class='sname'>S3 MR + Overlay</td><td>$19,168</td><td>$17,800</td><td><span class='win'>BEATS B&amp;H</span></td><td>67</td><td>76.1%</td><td class='neg'>-$8,612</td></tr><tr><td>3-Month</td><td>With stop</td><td class='sname'>S3 MR + Overlay</td><td>$22,942</td><td>$37,238</td><td><span class='lose'>short by $14,296</span></td><td>416</td><td>44.7%</td><td class='neg'>-$13,895</td></tr><tr><td>3-Month</td><td>No stop</td><td class='sname'>S1 Dual-mode</td><td>$37,035</td><td>$37,238</td><td><span class='lose'>short by $203</span></td><td>245</td><td>71.0%</td><td class='neg'>-$17,360</td></tr><tr><td>6-Month</td><td>With stop</td><td class='sname'>Baseline (no filter)</td><td>$10,200</td><td>$32,900</td><td><span class='lose'>short by $22,700</span></td><td>817</td><td>43.5%</td><td class='neg'>-$22,232</td></tr><tr><td>6-Month</td><td>No stop</td><td class='sname'>S1 Dual-mode</td><td>$29,238</td><td>$32,900</td><td><span class='lose'>short by $3,662</span></td><td>447</td><td>68.5%</td><td class='neg'>-$27,440</td></tr><tr><td>1-Year</td><td>With stop</td><td class='sname'>Baseline (no filter)</td><td>$9,540</td><td>$74,675</td><td><span class='lose'>short by $65,135</span></td><td>1749</td><td>44.0%</td><td class='neg'>-$33,345</td></tr><tr><td>1-Year</td><td>No stop</td><td class='sname'>S3 MR + Overlay</td><td>$25,704</td><td>$74,675</td><td><span class='lose'>short by $48,971</span></td><td>839</td><td>70.2%</td><td class='neg'>-$29,052</td></tr>
+</table>
+
+<h2>What it means</h2>
+<ul>
+<li><strong>Removing the stop loss improved results at every window.</strong> In a rising market, trades
+that would have been stopped out tend to recover if you hold them — so cutting losses early actually cost money here.</li>
+<li><strong>No-stop beats Buy &amp; Hold on the 30-day window and essentially ties on 3 months.</strong>
+With a stop loss, no strategy beats Buy &amp; Hold in any window.</li>
+<li><strong>The longer the holding period, the harder Buy &amp; Hold is to beat.</strong> The gap is small over
+30 days and severe over a year, because the market's steady upward drift compounds in Buy &amp; Hold's favor.</li>
+<li><strong>S3 (mean-reversion + trend overlay) is the most consistent</strong> — top or near-top in almost every column —
+because the overlay captures the uptrend the pure mean-reversion engine keeps sitting out.</li>
+</ul>
+<div class="note warn">
+<strong>Important caveat for risk:</strong> the no-stop numbers look better <em>only because the entire test
+period was a bull market.</em> Without a stop, a single losing trade can run against you indefinitely.
+In a sustained decline (think 2008 or 2022), the no-stop version is the one that blows up the account.
+The stop loss is insurance — this particular period just didn't need it.
+</div>
+
+<div class="foot">
+Generated from <code>export_stop_report.py</code> on dense continuous front-month ES data.
+Exit logic: 3.0× ATR target; stop = 2.0× ATR (on) or none (off). $2.50/side commission. 1 contract, $50/point.
+Companion data: <code>STOP_LOSS_REPORT.csv</code>.
+</div>
+
+</div></body></html>

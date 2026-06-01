@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ES Strategy Report — 1-Minute Candles, 30 Days</title>
+<style>
+  :root { --bg:#0f1419; --panel:#1a2129; --ink:#e6edf3; --muted:#8b98a5;
+    --line:#2a333d; --pos:#3fb950; --neg:#f85149; --accent:#58a6ff; --gold:#d4a72c; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+    font:15px/1.6 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; }
+  .wrap { max-width:1040px; margin:0 auto; padding:40px 24px 80px; }
+  h1 { font-size:30px; margin:0 0 6px; letter-spacing:-.4px; }
+  h2 { font-size:21px; margin:42px 0 14px; padding-bottom:8px; border-bottom:1px solid var(--line); }
+  h3 { font-size:16px; margin:0 0 8px; color:var(--accent); }
+  .sub { color:var(--muted); margin:0 0 4px; }
+  p { margin:10px 0; }
+  .pill { display:inline-block; background:rgba(88,166,255,.15); color:var(--accent);
+    font-size:12px; font-weight:700; padding:3px 10px; border-radius:20px; margin-bottom:14px; }
+  .note { background:var(--panel); border:1px solid var(--line); border-left:3px solid var(--accent);
+    border-radius:8px; padding:14px 18px; margin:18px 0; }
+  .note.warn { border-left-color:var(--gold); }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:16px 0; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  .card p { margin:0; color:var(--muted); font-size:14px; }
+  .card em { color:var(--ink); font-style:italic; } .card strong { color:var(--ink); }
+  table.data { width:100%; border-collapse:collapse; margin:8px 0 4px; font-size:14px; }
+  table.data th, table.data td { padding:9px 12px; text-align:right; border-bottom:1px solid var(--line); }
+  table.data th:first-child, table.data td:first-child { text-align:left; }
+  table.data th { color:var(--muted); font-weight:600; font-size:12.5px; text-transform:uppercase; letter-spacing:.4px; }
+  tr.bh td { color:var(--gold); font-weight:700; border-bottom:2px solid var(--line); }
+  td.sname { color:var(--ink); font-weight:600; }
+  td.pos { color:var(--pos); } td.neg { color:var(--neg); }
+  .win { background:rgba(63,185,80,.15); color:var(--pos); font-size:11px; font-weight:700;
+    padding:2px 7px; border-radius:20px; white-space:nowrap; }
+  .lose { color:var(--neg); font-size:13px; }
+  table.winr { width:100%; border-collapse:collapse; font-size:13.5px; margin-top:8px; }
+  table.winr th, table.winr td { padding:8px 10px; border-bottom:1px solid var(--line); text-align:left; }
+  table.winr th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.3px; }
+  ul { margin:10px 0; padding-left:22px; } li { margin:6px 0; }
+  .foot { color:var(--muted); font-size:12.5px; margin-top:50px; border-top:1px solid var(--line); padding-top:16px; }
+  code { background:#0b0f14; padding:1px 6px; border-radius:4px; font-size:13px; color:var(--accent); }
+  table.verify { width:100%; border-collapse:collapse; font-size:13.5px; margin:10px 0; }
+  table.verify th, table.verify td { padding:8px 12px; border-bottom:1px solid var(--line); text-align:left; }
+  table.verify th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.3px; }
+  table.verify td:last-child { text-align:right; }
+  .vok { background:rgba(63,185,80,.15); color:var(--pos); font-weight:700; font-size:11px; padding:2px 9px; border-radius:20px; }
+  .vbad { background:rgba(248,81,73,.15); color:var(--neg); font-weight:700; font-size:11px; padding:2px 9px; border-radius:20px; }
+  .small { color:var(--muted); font-size:12px; }
+</style></head><body><div class="wrap">
+
+<span class="pill">REPORT 2 OF 2 · 1-MINUTE CANDLES</span>
+<h1>ES Mean-Reversion — 1-Minute Candles, 30-Day Window</h1>
+<p class="sub">E-mini S&amp;P 500 (ES) · <strong>1-minute</strong> bars · front-month ESM6 · 41,565 bars
+(Apr 19 – May 31, 2026)</p>
+<p class="sub">Companion to the 5-minute report. Same strategies, same exit rules — only the candle size changed.</p>
+
+<div class="note">
+<strong>Why this report exists:</strong> a strategy that only works at one candle size is usually overfit.
+Re-running on 1-minute candles (5× finer than the 5-minute report) tests whether the edge survives at
+higher resolution. Finer candles mean more signals and faster reactions, but also more noise and — critically —
+many more trades, so commissions bite harder.
+</div>
+
+
+<h2>Data &amp; indicator verification (1-minute data)</h2>
+<p>Bars come straight from Interactive Brokers; the indicators are computed in code, so they were
+re-checked independently against the raw closes. Run live on 41,565 bars.</p>
+<table class="verify">
+<tr><th>Check</th><th>Result</th><th>Status</th></tr>
+<tr><td>High &ge; Low on every bar</td><td>0 violations</td><td><span class='vok'>PASS</span></td></tr>
+<tr><td>High &ge; open/close, Low &le; open/close</td><td>0 violations</td><td><span class='vok'>PASS</span></td></tr>
+<tr><td>Prices on real 0.25 tick grid</td><td>100.0%</td><td><span class='vok'>PASS</span></td></tr>
+<tr><td>Duplicate timestamps / missing OHLC</td><td>0 dupes, 0 NaN</td><td><span class='vok'>PASS</span></td></tr>
+<tr><td><b>Bollinger Bands</b> (20 SMA &plusmn; 2 std) vs independent recompute</td><td>max error 0.00e+00</td><td><span class='vok'>PASS</span></td></tr>
+<tr><td><b>RSI</b> (Wilder, 14) vs independent recompute</td><td>max error 0.00e+00</td><td><span class='vok'>PASS</span></td></tr>
+<tr><td>RSI bounded 0&ndash;100</td><td>yes</td><td><span class='vok'>PASS</span></td></tr>
+<tr><td>RSI vs textbook Wilder / TradingView (after warm-up)</td><td>max diff 0.0000</td><td><span class='vok'>PASS</span></td></tr>
+</table>
+<div class="note">
+<strong>Hand-check, bar 2026-04-27 11:20:</strong> the prior 20 closes average to
+7192.238 (= our middle band 7192.238), giving bands of 7197.792 / 7186.683
+(= our 7197.792 / 7186.683). RSI computes to 64.973, matching textbook
+Wilder (64.973). Every value reproducible with a calculator.
+</div>
+<p class="small">Note: Bollinger Bands use the sample standard deviation (pandas default), ~2.6% wider than
+TradingView's population-std variant — a convention choice, not an error. Identical otherwise.</p>
+
+
+<h2>How the strategies work</h2>
+<p>All strategies share the same exit rules; they differ only in <em>when they're allowed to enter</em>.</p>
+<div class="note"><strong>Profit target:</strong> 3.0× the current ATR (recent average bar range) in our favor. <strong>Stop loss (when on):</strong> exit if price moves 2.0× ATR against us. <strong>No stop:</strong> hold until target or opposite signal — no automatic loss cap. Note: ATR is now measured on 1-minute bars, so targets and stops are tighter in absolute points than the 5-minute version.</div>
+<div class="grid"><div class='card'><h3>Baseline (no filter)</h3><p>The core mean-reversion idea, untouched. We buy when price stretches unusually far <em>below</em> its recent average (Bollinger Band lower edge + oversold RSI + below the day's VWAP) and short when it stretches far <em>above</em>. The bet: price snaps back to its average. No regime filter — it trades every qualifying setup.</p></div><div class='card'><h3>ADX Regime Gate</h3><p>The baseline, but only allowed to trade when the market is <strong>ranging</strong> (choppy), not trending. We measure trend strength with ADX(50); below 25 = directionless (trade), 25+ = trending (sit out). The goal is to stop fighting strong trends.</p></div><div class='card'><h3>S1 Dual-mode</h3><p>A two-personality strategy. In ranging markets it runs the mean-reversion baseline. In <strong>trending</strong> markets (ADX 25+) it flips to <em>momentum</em> — buying 20-bar breakouts in the trend's direction instead of fading them.</p></div><div class='card'><h3>S2 Trend-aligned MR</h3><p>Mean-reversion that refuses to fight the bigger trend. It only takes <em>longs</em> when price is above its 200-period moving average and <em>shorts</em> only when below it — fewer trades, but none against the trend.</p></div><div class='card'><h3>S3 MR + Overlay</h3><p>The ADX mean-reversion strategy as normal (1 contract), <strong>plus</strong> a smaller position (half a contract) that stays long whenever price is above its 200-period average. The mean-reversion engine trades the chop; the overlay captures the uptrend it keeps missing.</p></div></div>
+
+<h2>Results — WITH stop loss</h2>
+<p>Profit/loss over the 30-day window. Starting capital $100,000, 1 contract, $2.50/side commission.</p>
+<table class='data'><tr><th>Strategy</th><th>P&amp;L (30 days)</th><th>Trades</th><th>Win %</th><th>Max drawdown</th></tr><tr class='bh'><td>Buy &amp; Hold (benchmark)</td><td>$26,375</td><td>—</td><td>—</td><td>—</td></tr><tr><td class='sname'>Baseline (no filter)</td><td class='pos'>$19,228</td><td>862</td><td>45.6%</td><td class='neg'>-$6,742</td></tr><tr><td class='sname'>ADX Regime Gate</td><td class='pos'>$17,882</td><td>831</td><td>45.6%</td><td class='neg'>-$7,705</td></tr><tr><td class='sname'>S1 Dual-mode</td><td class='pos'>$12,055</td><td>884</td><td>44.5%</td><td class='neg'>-$8,338</td></tr><tr><td class='sname'>S2 Trend-aligned MR</td><td class='pos'>$570</td><td>26</td><td>42.3%</td><td class='neg'>-$938</td></tr><tr><td class='sname'>S3 MR + Overlay</td><td class='pos'>$17,152</td><td>831</td><td>45.6%</td><td class='neg'>-$7,705</td></tr></table>
+
+<h2>Results — NO stop loss</h2>
+<p>Same strategies, held until profit target or opposite signal — no automatic loss cap.</p>
+<table class='data'><tr><th>Strategy</th><th>P&amp;L (30 days)</th><th>Trades</th><th>Win %</th><th>Max drawdown</th></tr><tr class='bh'><td>Buy &amp; Hold (benchmark)</td><td>$26,375</td><td>—</td><td>—</td><td>—</td></tr><tr><td class='sname'>Baseline (no filter)</td><td class='pos'>$23,720</td><td>338</td><td>79.0%</td><td class='neg'>-$9,045</td></tr><tr><td class='sname'>ADX Regime Gate</td><td class='pos'>$25,592</td><td>336</td><td>79.5%</td><td class='neg'>-$7,052</td></tr><tr><td class='sname'>S1 Dual-mode</td><td class='pos'>$13,422</td><td>385</td><td>75.3%</td><td class='neg'>-$11,705</td></tr><tr><td class='sname'>S2 Trend-aligned MR</td><td class='pos'>$5,545</td><td>26</td><td>88.5%</td><td class='neg'>-$5,775</td></tr><tr><td class='sname'>S3 MR + Overlay</td><td class='pos'>$24,862</td><td>336</td><td>79.5%</td><td class='neg'>-$7,052</td></tr></table>
+
+<h2>Winningest strategy (30-day, 1-minute)</h2>
+<table class="winr">
+<tr><th>Mode</th><th>Best strategy</th><th>P&amp;L</th><th>Buy &amp; Hold</th><th>Result</th>
+<th>Trades</th><th>Win%</th><th>Max drawdown</th></tr>
+<tr><td>With stop</td><td class='sname'>Baseline (no filter)</td><td>$19,228</td><td>$26,375</td><td><span class='lose'>short by $7,147</span></td><td>862</td><td>45.6%</td><td class='neg'>-$6,742</td></tr><tr><td>No stop</td><td class='sname'>ADX Regime Gate</td><td>$25,592</td><td>$26,375</td><td><span class='lose'>short by $783</span></td><td>336</td><td>79.5%</td><td class='neg'>-$7,052</td></tr>
+</table>
+
+<h2>How to read this vs the 5-minute report</h2>
+<ul>
+<li><strong>Trade count jumps sharply</strong> on 1-minute candles — the strategy sees far more
+short-lived extremes, so it trades much more often. Watch whether the extra trades add profit or just
+add commission.</li>
+<li><strong>Compare the same cell to the 5-minute report.</strong> If a strategy makes money at both
+candle sizes, the edge is more likely real. If it only worked at 5-minute, that's a warning sign.</li>
+<li><strong>Drawdowns and stop behavior change</strong> because ATR is smaller on 1-minute bars, so
+stops and targets sit closer to entry — trades are cut or banked faster.</li>
+</ul>
+<div class="note warn">
+<strong>Same risk caveat:</strong> this 30-day window sits inside a bull market, so no-stop results
+flatter the strategy. Without a stop, one losing trade can run indefinitely. The stop loss is insurance
+this particular month didn't happen to need.
+</div>
+
+<div class="foot">
+Generated from <code>export_1min_report.py</code> on front-month ESM6 1-minute data (41,565 bars).
+Exit logic: 3.0× ATR target; stop = 2.0× ATR (on) or none (off). $2.50/side commission, 1 contract, $50/point.
+Companion data: <code>STOP_LOSS_REPORT_1MIN_30D.csv</code>.
+</div>
+
+</div></body></html>
